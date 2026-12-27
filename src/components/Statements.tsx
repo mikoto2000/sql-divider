@@ -1,7 +1,6 @@
 import { Divider, Link, Stack, Typography } from "@mui/material";
 import { Service } from "../services/Service";
 import { Column, Parameter, ParameterPattern, QueryResult } from "../types";
-import { replaceParameters } from "../utils";
 
 type StatementsProps = {
   service: Service,
@@ -39,7 +38,7 @@ export const Statements: React.FC<StatementsProps> = ({
                     onError("");
                     try {
                       // with 句を追加する
-                      const [columns, row] = await service.query(replaceParameters(withStatements + " " + sql, parameterPattern, parameters));
+                      const [columns, row] = await service.query(withStatements.length > 0 ? `${withStatements} ${sql}` : sql);
                       onStatementClick(columns, row);
                       service.openNewStatementWindow(parameterPattern, parameters, [sql], columns, row)
                     } catch (e) {

@@ -13,7 +13,7 @@ export type Parameter = {
   value: string,
 };
 
-export type ParameterPattern = "mybatis" | "jpa" | "dapper";
+export type ParameterPattern = "mybatis" | "jpa" | "dapper" | "log";
 
 export type Column = {
   ordinal: number,

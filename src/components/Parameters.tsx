@@ -1,22 +1,31 @@
-import { Button, FormControlLabel, Grid, Radio, RadioGroup, TextField, Typography } from "@mui/material";
+import { Button, FormControlLabel, Grid, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
+import { useState } from "react";
 import { Parameter, ParameterPattern } from "../types";
+import { addExtractedParameters, type ParameterOccurrence } from "../utils";
 
 type ParametersProps = {
   parameters: Parameter[],
   parameterPattern: ParameterPattern,
+  occurrences: ParameterOccurrence[],
   onParametersChange: (newParameters: Parameter[]) => void,
-  onParameterPattermChange: (newParameterPattern: ParameterPattern) => void,
+  onParameterPatternChange: (newParameterPattern: ParameterPattern) => void,
 };
 
 export const Parameters: React.FC<ParametersProps> = ({
   parameters,
   parameterPattern,
-  onParametersChange: setParameters,
-  onParameterPattermChange: setParameterPatternChange
+  occurrences,
+  onParametersChange,
+  onParameterPatternChange,
 }) => {
+  const [extraction, setExtraction] = useState<{ source: ParameterOccurrence[], message: string } | null>(null);
+
+  const setParameters = (newParameters: Parameter[]) => {
+    setExtraction(null);
+    onParametersChange(newParameters);
+  };
 
   const createParameterRow = (index: number, parameter: Parameter) => {
-
     return (
       <>
         <Grid
@@ -24,13 +33,12 @@ export const Parameters: React.FC<ParametersProps> = ({
           xs={5}
         >
           <TextField
-            placeholder={parameter.name}
+            value={parameter.name}
+            inputProps={{ "aria-label": `Parameter name ${index + 1}` }}
             sx={{ width: "100%" }}
             onChange={(e) => {
               const newName = e.currentTarget.value;
-              const targetParameter = parameters[index];
-              targetParameter.name = newName;
-              setParameters([...parameters]);
+              setParameters(parameters.map((row, i) => i === index ? { ...row, name: newName } : row));
             }}
           >
           </TextField>
@@ -40,13 +48,12 @@ export const Parameters: React.FC<ParametersProps> = ({
           xs={5}
         >
           <TextField
-            placeholder={parameter.value}
+            value={parameter.value}
+            inputProps={{ "aria-label": `Parameter value ${index + 1}` }}
             sx={{ width: "100%" }}
             onChange={(e) => {
               const newValue = e.currentTarget.value;
-              const targetParameter = parameters[index];
-              targetParameter.value = newValue;
-              setParameters([...parameters]);
+              setParameters(parameters.map((row, i) => i === index ? { ...row, value: newValue } : row));
             }}
           >
           </TextField>
@@ -60,8 +67,7 @@ export const Parameters: React.FC<ParametersProps> = ({
             color="error"
             sx={{ width: "100%", height: "100%" }}
             onClick={() => {
-              const newParameters = parameters.filter((_, i) => i !== index);
-              setParameters([...newParameters]);
+              setParameters(parameters.filter((_, i) => i !== index));
             }}
           >
             削除
@@ -77,13 +83,10 @@ export const Parameters: React.FC<ParametersProps> = ({
       <Typography>Parameters:</Typography>
       <RadioGroup
         row
-        defaultValue={parameterPattern}
+        value={parameterPattern}
         onChange={(e) => {
-          const newValue = e.currentTarget.value;
-          console.log(newValue);
-          if (newValue) {
-            setParameterPatternChange(newValue as ParameterPattern);
-          }
+          setExtraction(null);
+          onParameterPatternChange(e.currentTarget.value as ParameterPattern);
         }}
       >
         <FormControlLabel value="mybatis" control={<Radio />} label="MyBatis(#{name})" />
@@ -99,18 +102,33 @@ export const Parameters: React.FC<ParametersProps> = ({
       <Grid container className="parameter">
         {parameters.map((e, i) => <Grid container key={i} xs={12}>{createParameterRow(i, e)}</Grid>)}
       </Grid>
-      <Grid container className="parameter-control">
-        <Grid xs={10} />
-        <Grid xs={2}>
-          <Button
-            variant="contained"
-            sx={{ width: "100%", height: "4em" }}
-            onClick={() => setParameters([...parameters, { name: "", value: "" }])}
-          >
-            追加
-          </Button>
-        </Grid>
-      </Grid>
+      <Stack direction="row" spacing={1} justifyContent="flex-end" className="parameter-control">
+        <Button
+          variant="outlined"
+          onClick={() => {
+            const result = addExtractedParameters(parameters, occurrences);
+            onParametersChange(result.parameters);
+            let message: string;
+            const { added, found } = result;
+            if (added > 0) {
+              message = `${added} 件追加しました`;
+            } else {
+              message = found ? "該当するパラメーターは登録済みです" : "抽出できるパラメーターがありません";
+            }
+            setExtraction({ source: occurrences, message });
+          }}
+        >
+          SQL から抽出
+        </Button>
+        <Button
+          variant="contained"
+          sx={{ minHeight: "4em", minWidth: "16.67%" }}
+          onClick={() => setParameters([...parameters, { name: "", value: "" }])}
+        >
+          追加
+        </Button>
+      </Stack>
+      <Typography role="status">{extraction?.source === occurrences ? extraction.message : ""}</Typography>
     </>
   )
 }
