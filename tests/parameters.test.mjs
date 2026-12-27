@@ -39,6 +39,34 @@ test("MySQL quoting, comments, and selected notation precedence", () => {
   assert.deepEqual(names("SELECT @user, @@system", "dapper", "mysql"), ["user"]);
 });
 
+test("PostgreSQL dollar tags and identifier boundaries include non-ASCII symbols", () => {
+  const sql = "SELECT $☃$ :hidden $☃$, :real, :id☃, ☃:skip, :id, $🦉$ :hidden $🦉$";
+  assert.deepEqual(names(sql, "jpa"), ["real", "id"]);
+  assert.equal(replace(sql, "jpa", [["hidden", "0"], ["real", "1"], ["id", "2"], ["skip", "0"]]),
+    "SELECT $☃$ :hidden $☃$, 1, :id☃, ☃:skip, 2, $🦉$ :hidden $🦉$");
+});
+
+test("an unclosed PostgreSQL dollar quote with a Unicode tag protects the remainder", () => {
+  const sql = "SELECT $2, $☃$ $1";
+  assert.deepEqual(names(sql, "log"), ["2"]);
+  assert.equal(replace(sql, "log", [["1", "0"], ["2", "2"]]), "SELECT 2, $☃$ $1");
+});
+
+test("an unfinished MySQL hash comment cannot consume the next line as MyBatis content", () => {
+  const sql = "SELECT 1 #{review note\n, '} #{hidden}', #{real}";
+  assert.deepEqual(names(sql, "mybatis", "mysql"), ["real"]);
+  assert.equal(replace(sql, "mybatis", [["hidden", "0"], ["real", "7"]], "mysql"),
+    "SELECT 1 #{review note\n, '} #{hidden}', 7");
+});
+
+test("invalid MyBatis-shaped MySQL hash comments take precedence over tokens on that line", () => {
+  const sql = "SELECT 1 #{review note} #{hidden}\n, #{real}, #{id, jdbcType=INTEGER}, #{items[0]}, #{雪}";
+  assert.deepEqual(names(sql, "mybatis", "mysql"), ["real"]);
+  assert.equal(replace(sql, "mybatis",
+    [["review note", "0"], ["hidden", "0"], ["real", "7"], ["id, jdbcType=INTEGER", "8"], ["items[0]", "9"], ["雪", "10"]], "mysql"),
+    "SELECT 1 #{review note} #{hidden}\n, 7, 8, 9, 10");
+});
+
 test("incomplete input keeps earlier occurrences", () => {
   for (const tail of ["'", '"', "/*", "$tag$", "E'"]) {
     assert.deepEqual(names(`SELECT :first, ${tail}:skip`, "jpa"), ["first"]);

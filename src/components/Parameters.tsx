@@ -1,26 +1,27 @@
 import { Button, FormControlLabel, Grid, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Parameter, ParameterPattern } from "../types";
+import { addExtractedParameters, type ParameterOccurrence } from "../utils";
 
 type ParametersProps = {
   parameters: Parameter[],
   parameterPattern: ParameterPattern,
+  occurrences: ParameterOccurrence[],
   onParametersChange: (newParameters: Parameter[]) => void,
   onParameterPatternChange: (newParameterPattern: ParameterPattern) => void,
-  onExtract: () => { added: number, found: boolean },
 };
 
 export const Parameters: React.FC<ParametersProps> = ({
   parameters,
   parameterPattern,
+  occurrences,
   onParametersChange,
   onParameterPatternChange,
-  onExtract,
 }) => {
-  const [extractionMessage, setExtractionMessage] = useState("");
+  const [extraction, setExtraction] = useState<{ source: ParameterOccurrence[], message: string } | null>(null);
 
   const setParameters = (newParameters: Parameter[]) => {
-    setExtractionMessage("");
+    setExtraction(null);
     onParametersChange(newParameters);
   };
 
@@ -84,7 +85,7 @@ export const Parameters: React.FC<ParametersProps> = ({
         row
         value={parameterPattern}
         onChange={(e) => {
-          setExtractionMessage("");
+          setExtraction(null);
           onParameterPatternChange(e.currentTarget.value as ParameterPattern);
         }}
       >
@@ -105,12 +106,16 @@ export const Parameters: React.FC<ParametersProps> = ({
         <Button
           variant="outlined"
           onClick={() => {
-            const { added, found } = onExtract();
+            const result = addExtractedParameters(parameters, occurrences);
+            onParametersChange(result.parameters);
+            let message: string;
+            const { added, found } = result;
             if (added > 0) {
-              setExtractionMessage(`${added} 件追加しました`);
+              message = `${added} 件追加しました`;
             } else {
-              setExtractionMessage(found ? "該当するパラメーターは登録済みです" : "抽出できるパラメーターがありません");
+              message = found ? "該当するパラメーターは登録済みです" : "抽出できるパラメーターがありません";
             }
+            setExtraction({ source: occurrences, message });
           }}
         >
           SQL から抽出
@@ -123,7 +128,7 @@ export const Parameters: React.FC<ParametersProps> = ({
           追加
         </Button>
       </Stack>
-      <Typography role="status">{extractionMessage}</Typography>
+      <Typography role="status">{extraction?.source === occurrences ? extraction.message : ""}</Typography>
     </>
   )
 }

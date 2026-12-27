@@ -1,16 +1,19 @@
 import type { DbType, Parameter, ParameterPattern } from "./types";
 
-type ParameterOccurrence = {
+export type ParameterOccurrence = {
   name: string;
   start: number;
   end: number;
   extractable: boolean;
 };
 
-const identifierBefore = /(?<=[\p{L}\p{M}\p{N}\p{Pc}\u200c\u200d$])/uy;
-const identifier = /[\p{L}\p{M}\p{N}\p{Pc}\u200c\u200d$]+/uy;
-const dollarQuote = /\$(?:[\p{L}_][\p{L}\p{M}\p{N}\p{Pc}]*)?\$/uy;
+// PostgreSQL accepts high-bit bytes in identifiers and dollar tags, including symbols.
+const identifierBefore = /(?<=[a-zA-Z0-9_$\u0080-\u{10ffff}])/uy;
+const identifier = /[a-zA-Z0-9_$\u0080-\u{10ffff}]+/uy;
+const dollarQuote = /\$(?:[a-zA-Z_\u0080-\u{10ffff}][a-zA-Z0-9_\u0080-\u{10ffff}]*)?\$/uy;
 const myBatisBody = /[^{}]+(?=\})/y;
+const mysqlMyBatisBody = /[^{}\r\n]+(?=\})/y;
+const myBatisPropertyWithOptions = /^[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[[^\[\]]+\])*[ \t]*(?:,[ \t]*[a-zA-Z_]\w*[ \t]*=[ \t]*[^,= \t][^,=]*)*$/u;
 const simpleName = /^[a-z_][a-z0-9_]*$/i;
 const myBatisName = /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*$/i;
 const logName = /^[1-9][0-9]*$/;
@@ -67,10 +70,11 @@ export function scanParameters(sql: string, pattern: ParameterPattern, dbType: D
     const previous = sql[index - 1];
     const next = sql[index + 1];
 
-    // In MySQL, a complete MyBatis placeholder takes precedence over a # comment.
+    // Only a same-line MyBatis property expression can take precedence over a MySQL # comment.
     if (pattern === "mybatis" && (char === "#" || char === "$") && next === "{") {
-      const name = matchAt(myBatisBody, sql, index + 2);
-      if (name !== undefined) {
+      const mysqlHash = mysql && char === "#";
+      const name = matchAt(mysqlHash ? mysqlMyBatisBody : myBatisBody, sql, index + 2);
+      if (name !== undefined && (!mysqlHash || myBatisPropertyWithOptions.test(name.trim()))) {
         const end = index + name.length + 3;
         if (char === "#") {
           occurrences.push({ name, start: index, end, extractable: myBatisName.test(name) });

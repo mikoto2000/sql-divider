@@ -18,7 +18,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { MaterialUISwitch } from "./components/MaterialUISwitch";
 
 import { Statements } from "./components/Statements";
-import { addExtractedParameters, replaceParameters, scanParameters } from "./utils";
+import { replaceParameters, scanParameters } from "./utils";
 import { QueryResultView } from "./components/QueryResultView";
 import { createStore, Store } from "@tauri-apps/plugin-store";
 
@@ -299,15 +299,9 @@ function App() {
       <Parameters
         parameters={parameters}
         parameterPattern={parameterPattern}
-        onParametersChange={(newParameter: Parameter[]) => {
-          setParameters(newParameter);
-        }}
+        occurrences={occurrences}
+        onParametersChange={setParameters}
         onParameterPatternChange={setParameterPattern}
-        onExtract={() => {
-          const result = addExtractedParameters(parameters, occurrences);
-          setParameters(result.parameters);
-          return result;
-        }}
       />
       <Divider sx={{ marginTop: "1em" }} />
       <Statements
