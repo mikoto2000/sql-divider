@@ -67,6 +67,17 @@ test("invalid MyBatis-shaped MySQL hash comments take precedence over tokens on 
     "SELECT 1 #{review note} #{hidden}\n, 7, 8, 9, 10");
 });
 
+test("MySQL MyBatis colon JDBC types preserve manual replacement and following extraction", () => {
+  const sql = "SELECT #{id:INTEGER}, #{tail}";
+  assert.deepEqual(names(sql, "mybatis", "mysql"), ["tail"]);
+  assert.equal(replace(sql, "mybatis", [["id:INTEGER", "7"]], "mysql"), "SELECT 7, #{tail}");
+  const property = "items[0].id : INTEGER, mode=IN";
+  const withOptions = `SELECT #{${property}}, #{tail}`;
+  assert.deepEqual(names(withOptions, "mybatis", "mysql"), ["tail"]);
+  assert.equal(replace(withOptions, "mybatis", [[property, "8"]], "mysql"), "SELECT 8, #{tail}");
+  assert.deepEqual(names("SELECT 1 #{id: review note} #{hidden}\n, #{tail}", "mybatis", "mysql"), ["tail"]);
+});
+
 test("incomplete input keeps earlier occurrences", () => {
   for (const tail of ["'", '"', "/*", "$tag$", "E'"]) {
     assert.deepEqual(names(`SELECT :first, ${tail}:skip`, "jpa"), ["first"]);

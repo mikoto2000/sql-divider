@@ -13,7 +13,7 @@ const identifier = /[a-zA-Z0-9_$\u0080-\u{10ffff}]+/uy;
 const dollarQuote = /\$(?:[a-zA-Z_\u0080-\u{10ffff}][a-zA-Z0-9_\u0080-\u{10ffff}]*)?\$/uy;
 const myBatisBody = /[^{}]+(?=\})/y;
 const mysqlMyBatisBody = /[^{}\r\n]+(?=\})/y;
-const myBatisPropertyWithOptions = /^[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[[^\[\]]+\])*[ \t]*(?:,[ \t]*[a-zA-Z_]\w*[ \t]*=[ \t]*[^,= \t][^,=]*)*$/u;
+const myBatisPropertyWithOptions = /^[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[[^\[\]]+\])*[ \t]*(?::[ \t]*[a-zA-Z_]\w*[ \t]*)?(?:,[ \t]*[a-zA-Z_]\w*[ \t]*=[ \t]*[^,= \t][^,=]*)*$/u;
 const simpleName = /^[a-z_][a-z0-9_]*$/i;
 const myBatisName = /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*$/i;
 const logName = /^[1-9][0-9]*$/;
