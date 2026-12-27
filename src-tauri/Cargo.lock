@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "sql-divider"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "dotenv",
  "md5",
