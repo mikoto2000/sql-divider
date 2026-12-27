@@ -13,7 +13,17 @@ const identifier = /[a-zA-Z0-9_$\u0080-\u{10ffff}]+/uy;
 const dollarQuote = /\$(?:[a-zA-Z_\u0080-\u{10ffff}][a-zA-Z0-9_\u0080-\u{10ffff}]*)?\$/uy;
 const myBatisBody = /[^{}]+(?=\})/y;
 const mysqlMyBatisBody = /[^{}\r\n]+(?=\})/y;
-const myBatisPropertyWithOptions = /^[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[[^\[\]]+\])*[ \t]*(?::[ \t]*[a-zA-Z_]\w*[ \t]*)?(?:,[ \t]*[a-zA-Z_]\w*[ \t]*=[ \t]*[^,= \t][^,=]*)*$/u;
+const myBatisPropertyWithOptions = /^[\p{ID_Continue}$]+(?:\.[\p{ID_Continue}$]+|\[[^\[\]]+\])*[ \t]*(?::[ \t]*([A-Z][A-Z_]*)[ \t]*)?(?:,[ \t]*[a-zA-Z_]\w*[ \t]*=[ \t]*[^,= \t][^,=]*)*$/u;
+// MyBatis 3.5.19 resolves the colon type with case-sensitive JdbcType.valueOf.
+const myBatisJdbcTypes = new Set([
+  "ARRAY", "BIGINT", "BINARY", "BIT", "BLOB", "BOOLEAN",
+  "CHAR", "CLOB", "CURSOR", "DATALINK", "DATE", "DATETIMEOFFSET",
+  "DECIMAL", "DISTINCT", "DOUBLE", "FLOAT", "INTEGER", "JAVA_OBJECT",
+  "LONGNVARCHAR", "LONGVARBINARY", "LONGVARCHAR", "NCHAR", "NCLOB", "NULL",
+  "NUMERIC", "NVARCHAR", "OTHER", "REAL", "REF", "ROWID",
+  "SMALLINT", "SQLXML", "STRUCT", "TIME", "TIMESTAMP", "TIMESTAMP_WITH_TIMEZONE",
+  "TIME_WITH_TIMEZONE", "TINYINT", "UNDEFINED", "VARBINARY", "VARCHAR",
+]);
 const simpleName = /^[a-z_][a-z0-9_]*$/i;
 const myBatisName = /^[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*$/i;
 const logName = /^[1-9][0-9]*$/;
@@ -23,6 +33,15 @@ const lineBody = /[^\r\n]*/y;
 function matchAt(pattern: RegExp, sql: string, index: number) {
   pattern.lastIndex = index;
   return pattern.exec(sql)?.[0];
+}
+
+function isMySqlMyBatisProperty(name: string) {
+  const expression = myBatisPropertyWithOptions.exec(name.trim());
+  if (!expression) {
+    return false;
+  }
+  const [, jdbcType] = expression;
+  return jdbcType === undefined || myBatisJdbcTypes.has(jdbcType);
 }
 
 function skipQuoted(sql: string, start: number, backslashEscapes: boolean) {
@@ -74,7 +93,7 @@ export function scanParameters(sql: string, pattern: ParameterPattern, dbType: D
     if (pattern === "mybatis" && (char === "#" || char === "$") && next === "{") {
       const mysqlHash = mysql && char === "#";
       const name = matchAt(mysqlHash ? mysqlMyBatisBody : myBatisBody, sql, index + 2);
-      if (name !== undefined && (!mysqlHash || myBatisPropertyWithOptions.test(name.trim()))) {
+      if (name !== undefined && (!mysqlHash || isMySqlMyBatisProperty(name))) {
         const end = index + name.length + 3;
         if (char === "#") {
           occurrences.push({ name, start: index, end, extractable: myBatisName.test(name) });

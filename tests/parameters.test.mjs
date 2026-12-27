@@ -78,6 +78,39 @@ test("MySQL MyBatis colon JDBC types preserve manual replacement and following e
   assert.deepEqual(names("SELECT 1 #{id: review note} #{hidden}\n, #{tail}", "mybatis", "mysql"), ["tail"]);
 });
 
+test("MySQL MyBatis colon JDBC types use the case-sensitive MyBatis enum names", () => {
+  const cases = [
+    ["id:INTEGER", true],
+    ["id : VARCHAR", true],
+    ["id:JAVA_OBJECT", true],
+    ["id:TIME_WITH_TIMEZONE", true],
+    ["id:TIMESTAMP_WITH_TIMEZONE", true],
+    ["id:DATETIMEOFFSET", true],
+    ["id:CURSOR", true],
+    ["id:UNDEFINED", true],
+    ["review:pending", false],
+    ["review:PENDING", false],
+    ["id:integer", false],
+    ["id:Integer", false],
+    ["id:INTEGER2", false],
+    ["id:TIMESTAMP_WITH_TIME_ZONE", false],
+    ["id:", false],
+  ];
+  for (const [body, valid] of cases) {
+    const sql = `SELECT 1, #{${body}} #{hidden}\n, #{tail}`;
+    const expected = valid ? "SELECT 1, 7 8\n, 9" : `SELECT 1, #{${body}} #{hidden}\n, 9`;
+    assert.deepEqual(names(sql, "mybatis", "mysql"), valid ? ["hidden", "tail"] : ["tail"], body);
+    assert.equal(replace(sql, "mybatis", [[body, "7"], ["hidden", "8"], ["tail", "9"]], "mysql"), expected, body);
+  }
+});
+
+test("MySQL MyBatis preserves an inline hash comment with an unknown colon type", () => {
+  const sql = "SELECT 1 #{review:pending} #{hidden}\n, #{tail}";
+  assert.deepEqual(names(sql, "mybatis", "mysql"), ["tail"]);
+  assert.equal(replace(sql, "mybatis", [["review:pending", "7"], ["hidden", "8"], ["tail", "9"]], "mysql"),
+    "SELECT 1 #{review:pending} #{hidden}\n, 9");
+});
+
 test("incomplete input keeps earlier occurrences", () => {
   for (const tail of ["'", '"', "/*", "$tag$", "E'"]) {
     assert.deepEqual(names(`SELECT :first, ${tail}:skip`, "jpa"), ["first"]);
