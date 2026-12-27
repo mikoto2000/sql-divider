@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { addExtractedParameters, replaceParameters, scanParameters } from "../src/utils.ts";
+
+function scan(sql, pattern, dialect = "postgres") {
+  return scanParameters(sql, pattern, dialect);
+}
+
+function names(sql, pattern, dialect) {
+  return addExtractedParameters([], scan(sql, pattern, dialect)).parameters.map(({ name }) => name);
+}
+
+function replace(sql, pattern, entries, dialect) {
+  const parameters = entries.map(([name, value]) => ({ name, value }));
+  return replaceParameters(sql, scan(sql, pattern, dialect), parameters);
+}
+
+test("selected notation, case, and first appearance across the whole editor", () => {
+  const sql = "WITH cte AS (SELECT #{user.id}, :id2, @D, $10) SELECT :id, :id2, :ID, @d, $1, $10; SELECT #{x}, #{user.id}, @D";
+  assert.deepEqual(names(sql, "mybatis"), ["user.id", "x"]);
+  assert.deepEqual(names(sql, "jpa"), ["id2", "id", "ID"]);
+  assert.deepEqual(names(sql, "dapper"), ["D", "d"]);
+  assert.deepEqual(names(sql, "log"), ["10", "1"]);
+});
+
+test("PostgreSQL quotes, comments, operators, and Unicode boundaries", () => {
+  const sql = `SELECT ':a'':b', "x"":c", $tag$:d$tag$, $$:e$$, E'escaped\\':f', :id::int,
+    x:=1, x:skip, 雪:skip, :skip雪, :skip𐐀, 𐐀:skip, :NEXT /* :g /* :h */ :i */ -- :j\r\n, :end`;
+  assert.deepEqual(names(sql, "jpa"), ["id", "NEXT", "end"]);
+  assert.deepEqual(names("SELECT @@ignored, @>ignored, @?ignored, <@ignored, x@ignored, @found, @skip雪", "dapper"), ["found"]);
+  assert.deepEqual(names("SELECT x$1, $0, $01, $1x, $1雪, $tag$ $3 $tag$, $$ $2 $$, $10, $1", "log"), ["10", "1"]);
+});
+
+test("MySQL quoting, comments, and selected notation precedence", () => {
+  const sql = "SELECT :one # don't scan :skip\r\n, 4--2, :two, `t``:skip`, 'x\\':skip', \"x\\\":skip\" -- :skip\n, :three /*! :skip */";
+  assert.deepEqual(names(sql, "jpa", "mysql"), ["one", "two", "three"]);
+  assert.deepEqual(names("SELECT #{x} # #{ignored}\r\n, #{y}", "mybatis", "mysql"), ["x", "y"]);
+  assert.deepEqual(names("SELECT #{x} :skip\r\n, :found", "jpa", "mysql"), ["found"]);
+  assert.deepEqual(names("SELECT @user, @@system", "dapper", "mysql"), ["user"]);
+});
+
+test("incomplete input keeps earlier occurrences", () => {
+  for (const tail of ["'", '"', "/*", "$tag$", "E'"]) {
+    assert.deepEqual(names(`SELECT :first, ${tail}:skip`, "jpa"), ["first"]);
+  }
+  assert.deepEqual(names("SELECT :first, `:skip", "jpa", "mysql"), ["first"]);
+  assert.deepEqual(names("", "jpa"), []);
+});
+
+test("filling empty rows and appending preserve manual rows and are idempotent", () => {
+  const manualRows = [
+    { name: "id", value: "7" },
+    { name: "", value: "keep this" },
+    { name: "", value: "" },
+    { name: "manual", value: "9" },
+    { name: "id", value: "8" },
+  ];
+  Object.freeze(manualRows);
+  manualRows.forEach(Object.freeze);
+  const occurrences = scan("SELECT :id, :next, :tail, :next", "jpa");
+  const result = addExtractedParameters(manualRows, occurrences);
+  assert.equal(result.added, 2);
+  assert.deepEqual(result.parameters, [manualRows[0], manualRows[1], { name: "next", value: "" }, manualRows[3], manualRows[4], { name: "tail", value: "" }]);
+  const repeat = addExtractedParameters(result.parameters, occurrences);
+  assert.equal(repeat.added, 0);
+  assert.strictEqual(repeat.parameters, result.parameters);
+});
+
+test("replacement uses whole occurrences and inserts each value literally once", () => {
+  const sql = "SELECT :id2, ':id', :id, :id /* :id */, :id::int";
+  assert.equal(replace(sql, "jpa", [["", "ignore"], ["id2", ""], ["id", ""], ["id", "$& :id2"], ["id", "wrong"]]),
+    "SELECT :id2, ':id', $& :id2, $& :id2 /* :id */, $& :id2::int");
+  assert.equal(replace("SELECT $10, $1, $10, $1", "log", [["1", "$10"], ["10", "42"]]),
+    "SELECT 42, $10, 42, $10");
+  assert.equal(replace("SELECT @id, @id2, @@id", "dapper", [["id", "7"]]), "SELECT 7, @id2, @@id");
+});
+
+test("manual MyBatis options, indexes, and Unicode names use exact content", () => {
+  const option = "id, jdbcType=INTEGER";
+  const sql = `SELECT #{id}, #{${option}}, #{items[0]}, #{雪}, '#{${option}}', \${id}`;
+  assert.deepEqual(names(sql, "mybatis"), ["id"]);
+  assert.equal(replace(sql, "mybatis", [[option, "7"], ["items[0]", "8"], ["雪", "9"]]),
+    `SELECT #{id}, 7, 8, 9, '#{${option}}', \${id}`);
+  assert.equal(replace("SELECT #{id}, #{id, jdbcType=INTEGER} # #{id}", "mybatis", [["id", "1"], [option, "2"]], "mysql"),
+    "SELECT 1, 2 # #{id}");
+  assert.equal(replace("SELECT :雪, :雪山, @雪", "jpa", [["雪", "3"]]), "SELECT 3, :雪山, @雪");
+});

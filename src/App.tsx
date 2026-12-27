@@ -3,7 +3,7 @@ import notice from "../NOTICE.md?raw";
 
 import { AppBar, Box, Button, CssBaseline, Dialog, DialogContent, Divider, FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
 import Tooltip from '@mui/material/Tooltip';
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Column, ConnectInfo, DbType, Parameter, ParameterPattern, QueryResult } from "./types";
 import { Service } from "./services/Service";
 import { TauriService } from "./services/TauriService";
@@ -18,7 +18,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { MaterialUISwitch } from "./components/MaterialUISwitch";
 
 import { Statements } from "./components/Statements";
-import { replaceParameters } from "./utils";
+import { addExtractedParameters, replaceParameters, scanParameters } from "./utils";
 import { QueryResultView } from "./components/QueryResultView";
 import { createStore, Store } from "@tauri-apps/plugin-store";
 
@@ -59,7 +59,11 @@ function App() {
 
   const [showNoticeDialog, setShowNoticeDialog] = useState<boolean>(false);
 
-  const replacesSql = replaceParameters(sql, parameterPattern, parameters);
+  const occurrences = useMemo(
+    () => scanParameters(sql, parameterPattern, connectInfo.dbType),
+    [sql, parameterPattern, connectInfo.dbType],
+  );
+  const replacesSql = replaceParameters(sql, occurrences, parameters);
 
   useEffect(() => {
     (async () => {
@@ -298,8 +302,11 @@ function App() {
         onParametersChange={(newParameter: Parameter[]) => {
           setParameters(newParameter);
         }}
-        onParameterPattermChange={(newParameterPattern) => {
-          setParameterPattern(newParameterPattern);
+        onParameterPatternChange={setParameterPattern}
+        onExtract={() => {
+          const result = addExtractedParameters(parameters, occurrences);
+          setParameters(result.parameters);
+          return result;
         }}
       />
       <Divider sx={{ marginTop: "1em" }} />
