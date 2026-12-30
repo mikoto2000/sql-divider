@@ -26,10 +26,14 @@ export type Cell =
   | { kind: "null" }
   | { kind: "unavailable" };
 
-export type QueryResult = {
-  dbType: DbType,
+export type ResultRows = {
   columns: Column[],
   rows: Cell[][],
+};
+
+export type QueryResult = ResultRows & {
+  dbType: DbType,
+  additionalRowGroups?: ResultRows[],
 };
 
 export type StatementWindowData = [ParameterPattern, Parameter[], string[], QueryResult];

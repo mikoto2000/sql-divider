@@ -83,11 +83,9 @@ pub async fn query_command(
         ),
         _ => return Err(String::from("Unknown database type")),
     };
-    let (columns, rows) = result.map_err(|error| error.to_string())?;
     Ok(QueryResult {
         db_type: db_type.into(),
-        columns,
-        rows,
+        result: result.map_err(|error| error.to_string())?,
     })
 }
 

@@ -1,4 +1,4 @@
-import type { Cell, QueryResult } from "./types";
+import type { Cell, Column, QueryResult } from "./types";
 
 export const HISTORY_LIMIT = 20;
 export const ROW_LIMIT = 1000;
@@ -10,12 +10,29 @@ export type SelectRun = RunInfo & (
   | { status: "failure", error: string }
 );
 
+export function resultRowCount(result: QueryResult): number {
+  return (result.additionalRowGroups ?? []).reduce((count, group) => count + group.rows.length, result.rows.length);
+}
+
+export function rowMatchesColumns(row: Cell[], columns: Column[]): boolean {
+  return row.length === columns.length && columns.every(({ ordinal }) => row[ordinal] != null);
+}
+
 export function savedResult(run: RunInfo, result: QueryResult): SelectRun {
+  const rows = result.rows.slice(0, ROW_LIMIT);
+  let remaining = ROW_LIMIT - rows.length;
+  const additionalRowGroups = [];
+  for (const group of result.additionalRowGroups ?? []) {
+    if (!remaining) break;
+    const saved = group.rows.slice(0, remaining);
+    additionalRowGroups.push({ ...group, rows: saved });
+    remaining -= saved.length;
+  }
   return {
     ...run,
     status: "success",
-    rowCount: result.rows.length,
-    result: { ...result, rows: result.rows.slice(0, ROW_LIMIT) },
+    rowCount: resultRowCount(result),
+    result: { ...result, rows, additionalRowGroups },
   };
 }
 
@@ -57,10 +74,16 @@ export function compareRuns(left: SelectRun, right: SelectRun, key?: string): Co
   }
   const a = left.result;
   const b = right.result;
-  if (left.rowCount > a.rows.length || right.rowCount > b.rows.length) {
+  if (left.rowCount > resultRowCount(a) || right.rowCount > resultRowCount(b)) {
     return { reason: "比較用の保存上限を超えた結果が含まれます。" };
   }
+  if (a.additionalRowGroups?.length || b.additionalRowGroups?.length) {
+    return { reason: "一度の実行に異なる列構成の行が含まれます。" };
+  }
   if (!a.columns.length || !b.columns.length) return { reason: "列情報を取得できていません。" };
+  if ([a, b].some(({ rows, columns }) => rows.some((row) => !rowMatchesColumns(row, columns)))) {
+    return { reason: "列構成を確認できない行または欠損セルが含まれます。" };
+  }
   if (a.dbType !== b.dbType) return { reason: "DB 種別が異なります。" };
   const aPositions = columnPositions(a);
   const bPositions = columnPositions(b);

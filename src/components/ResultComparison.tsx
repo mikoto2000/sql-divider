@@ -1,10 +1,11 @@
 import { Alert, Box, Button, FormControl, InputLabel, Select, Stack, Typography } from "@mui/material";
 import { useMemo, useState } from "react";
-import { compareRuns, HISTORY_LIMIT, ROW_LIMIT, RowDifference, SelectRun } from "../resultComparison";
-import { ResultTable } from "./QueryResultView";
+import { compareRuns, HISTORY_LIMIT, resultRowCount, ROW_LIMIT, RowDifference, SelectRun } from "../resultComparison";
+import { ResultTables } from "./QueryResultView";
 
 function ResultSide({ run, differences }: { run?: SelectRun, differences?: Map<number, RowDifference> }) {
   if (!run) return null;
+  const savedCount = run.status === "success" ? resultRowCount(run.result) : 0;
   return (
     <Stack spacing={1} sx={{ minWidth: 0 }}>
       <Typography variant="body2">取得完了時刻 {new Date(run.completedAt).toLocaleString()}</Typography>
@@ -17,12 +18,12 @@ function ResultSide({ run, differences }: { run?: SelectRun, differences?: Map<n
       ) : (
         <>
           <Typography variant="body2">
-            {run.result.dbType} · 取得 {run.rowCount} 件 · 比較用に {run.result.rows.length} 件保存（上限 {ROW_LIMIT} 件）
+            {run.result.dbType} · 取得 {run.rowCount} 件 · 比較用に {savedCount} 件保存（上限 {ROW_LIMIT} 件）
           </Typography>
-          {run.rowCount > run.result.rows.length && (
+          {run.rowCount > savedCount && (
             <Alert severity="warning">保存した先頭 {ROW_LIMIT} 件を表示しています。</Alert>
           )}
-          <ResultTable result={run.result} differences={differences} showTypes />
+          <ResultTables result={run.result} differences={differences} showTypes />
         </>
       )}
     </Stack>

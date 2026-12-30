@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareRuns, rememberRun, savedResult } from "../src/resultComparison.ts";
+import { compareRuns, rememberRun, resultRowCount, rowMatchesColumns, savedResult } from "../src/resultComparison.ts";
 
 const column = (ordinal, name, typeName) => ({ ordinal, name, typeName });
 const columns = [column(0, "id", "INT4"), column(1, "label", "TEXT")];
@@ -90,4 +90,36 @@ test("history keeps distinct runs of the same SQL and the 20 newest completions"
   assert.equal(history.at(-1).id, "1");
   assert.deepEqual(rememberRun(history, history[0]), history);
   assert.deepEqual(rememberRun(history, savedResult(info("late arrival", 0), input)), history);
+});
+
+test("missing, extra and sparse cells cannot be attributed to the first schema", () => {
+  const good = run([[value("1"), sqlNull]]);
+  for (const row of [[value("1")], [value("1"), sqlNull, value("extra")], Array(2), [value("1"), null]]) {
+    assert.equal(rowMatchesColumns(row, columns), false);
+    assert.match(compareRuns(run([row]), good, "id").reason, /欠損セル/);
+    assert.match(compareRuns(good, run([row])).reason, /列構成を確認できない/);
+  }
+  assert.equal(rowMatchesColumns([value("1"), sqlNull], columns), true);
+});
+
+test("different row groups keep their own schemas and share the history row limit", () => {
+  const first = [value("1"), sqlNull];
+  const reordered = { columns: [column(0, "label", "TEXT"), column(1, "id", "INT4")], rows: [[sqlNull, value("2")]] };
+  const mysql = {
+    dbType: "mysql",
+    columns,
+    rows: [first],
+    additionalRowGroups: [reordered],
+  };
+  const mixed = savedResult(info(), mysql);
+  assert.equal(mixed.rowCount, 2);
+  assert.deepEqual(mixed.result.additionalRowGroups, [reordered]);
+  assert.match(compareRuns(mixed, mixed, "id").reason, /一度の実行に異なる列構成/);
+
+  const full = { ...mysql, rows: Array(999).fill(first), additionalRowGroups: [reordered, reordered] };
+  const truncated = savedResult(info(), full);
+  assert.equal(truncated.rowCount, 1001);
+  assert.equal(resultRowCount(truncated.result), 1000);
+  assert.equal(truncated.result.additionalRowGroups.length, 1);
+  assert.match(compareRuns(truncated, mixed).reason, /保存上限/);
 });
