@@ -18,7 +18,19 @@ export type ParameterPattern = "mybatis" | "jpa" | "dapper" | "log";
 export type Column = {
   ordinal: number,
   name: string,
+  typeName: string,
 };
 
-export type QueryResult = { [key: string]: string }[];
+export type Cell =
+  | { kind: "value", value: string }
+  | { kind: "null" }
+  | { kind: "unavailable" };
+
+export type QueryResult = {
+  dbType: DbType,
+  columns: Column[],
+  rows: Cell[][],
+};
+
+export type StatementWindowData = [ParameterPattern, Parameter[], string[], QueryResult];
 

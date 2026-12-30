@@ -1,6 +1,7 @@
 import { Divider, Link, Stack, Typography } from "@mui/material";
 import { Service } from "../services/Service";
-import { Column, Parameter, ParameterPattern, QueryResult } from "../types";
+import { Parameter, ParameterPattern, QueryResult } from "../types";
+import { savedResult, SelectRun } from "../resultComparison";
 
 type StatementsProps = {
   service: Service,
@@ -9,8 +10,8 @@ type StatementsProps = {
   parameters: Parameter[],
   withStatements: string[],
   selectStatements: string[],
-  onStatementClick: (columns: Column[], statement: QueryResult) => void,
-  onError: (e: unknown) => void,
+  onRun: (run: SelectRun) => void,
+  onError: (error: string) => void,
 };
 
 export const Statements: React.FC<StatementsProps> = ({
@@ -20,7 +21,7 @@ export const Statements: React.FC<StatementsProps> = ({
   parameters,
   withStatements,
   selectStatements,
-  onStatementClick,
+  onRun,
   onError,
 }) => {
 
@@ -34,16 +35,24 @@ export const Statements: React.FC<StatementsProps> = ({
             <Stack spacing={2}>
               {
                 selectStatements.map((sql, i) => {
-                  return <Link key={i} sx={{ cursor: "pointer" }} onClick={async () => {
+                  return <Link component="button" type="button" key={i} sx={{ textAlign: "left" }} onClick={async () => {
                     onError("");
+                    const id = crypto.randomUUID();
+                    const query = withStatements.length > 0 ? `${withStatements} ${sql}` : sql;
+                    let result: QueryResult;
                     try {
-                      // with 句を追加する
-                      const [columns, row] = await service.query(withStatements.length > 0 ? `${withStatements} ${sql}` : sql);
-                      onStatementClick(columns, row);
-                      service.openNewStatementWindow(parameterPattern, parameters, [sql], columns, row)
+                      result = await service.query(query);
                     } catch (e) {
-                      console.log(e);
-                      onError(e as string);
+                      const error = String(e);
+                      onRun({ id, completedAt: Date.now(), sql: query, status: "failure", error });
+                      onError(error);
+                      return;
+                    }
+                    onRun(savedResult({ id, completedAt: Date.now(), sql: query }, result));
+                    try {
+                      await service.openNewStatementWindow(parameterPattern, parameters, [sql], result);
+                    } catch (e) {
+                      onError(`個別ウィンドウを表示できませんでした。 ${String(e)}`);
                     }
                   }}>{sql}</Link>
                 })}

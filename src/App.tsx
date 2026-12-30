@@ -4,7 +4,7 @@ import notice from "../NOTICE.md?raw";
 import { AppBar, Box, Button, CssBaseline, Dialog, DialogContent, Divider, FormControlLabel, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
 import Tooltip from '@mui/material/Tooltip';
 import { useEffect, useMemo, useState } from "react";
-import { Column, ConnectInfo, DbType, Parameter, ParameterPattern, QueryResult } from "./types";
+import { ConnectInfo, DbType, Parameter, ParameterPattern, QueryResult } from "./types";
 import { Service } from "./services/Service";
 import { TauriService } from "./services/TauriService";
 import { Parameters } from "./components/Parameters";
@@ -21,6 +21,9 @@ import { Statements } from "./components/Statements";
 import { replaceParameters, scanParameters } from "./utils";
 import { QueryResultView } from "./components/QueryResultView";
 import { createStore, Store } from "@tauri-apps/plugin-store";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { rememberRun, SELECT_RUN_EVENT, SelectRun } from "./resultComparison";
+import { ResultComparison } from "./components/ResultComparison";
 
 import { theme } from "./theme";
 import { ThemeProvider } from "@emotion/react";
@@ -40,7 +43,9 @@ function App() {
   const [connectionError, setConnectionError] = useState<string>("");
 
   const [showStatements, setShowStatements] = useState<boolean>(false);
-  const [showResult, setShowResult] = useState<boolean>(false);
+  const [showComparison, setShowComparison] = useState(false);
+  const [history, setHistory] = useState<SelectRun[]>([]);
+  const [historyError, setHistoryError] = useState("");
 
   const [sql, setSql] = useState<string>("");
 
@@ -49,8 +54,7 @@ function App() {
   const [parameterPattern, setParameterPattern] = useState<ParameterPattern>("mybatis");
 
 
-  const [columns, setColumns] = useState<Column[]>([]);
-  const [queryResult, setQueryResult] = useState<QueryResult>([]);
+  const [queryResult, setQueryResult] = useState<QueryResult | null>(null);
 
   const [withStatements, setWithStatements] = useState<string[]>([]);
   const [selectStatements, setSelectStatements] = useState<string[]>([]);
@@ -64,6 +68,19 @@ function App() {
     [sql, parameterPattern, connectInfo.dbType],
   );
   const replacesSql = replaceParameters(sql, occurrences, parameters);
+
+  useEffect(() => {
+    let active = true;
+    const subscription = getCurrentWebviewWindow().listen<SelectRun>(SELECT_RUN_EVENT, ({ payload }) => {
+      if (active) setHistory((previous) => rememberRun(previous, payload));
+    }).catch((error) => {
+      if (active) setHistoryError(`個別ウィンドウから実行履歴を受信できません。 ${String(error)}`);
+    });
+    return () => {
+      active = false;
+      void subscription.then((unlisten) => unlisten?.()).catch(console.error);
+    };
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -261,10 +278,7 @@ function App() {
             onClick={async () => {
               setError("");
               try {
-                const [columns, rows] = await service.query(replacesSql);
-                setShowResult(true);
-                setColumns(columns.sort((a, b) => a.ordinal - b.ordinal));
-                setQueryResult(rows);
+                setQueryResult(await service.query(replacesSql));
               } catch (e) {
                 console.log(e);
                 setError(e as string);
@@ -311,22 +325,21 @@ function App() {
         parameters={parameters}
         withStatements={withStatements}
         selectStatements={selectStatements}
-        onStatementClick={(_columns, _rows) => {
-          setError("");
-          //setColumns(columns.sort((a, b) => a.ordinal - b.ordinal));
-          //setQueryResult(rows);
-        }}
-        onError={(e) => {
-          setError(e as string);
-        }}
+        onRun={(run) => setHistory((previous) => rememberRun(previous, run))}
+        onError={setError}
 
       />
       <Divider sx={{ marginTop: "1em" }} />
-      <QueryResultView
-        show={showResult}
-        columns={columns}
-        queryResult={queryResult}
-      />
+      <Accordion expanded={showComparison} onChange={(_event, expanded) => setShowComparison(expanded)}>
+        <AccordionSummary expandIcon={<ArrowDropDownIcon />}>
+          <Typography>SELECT 結果比較（履歴 {history.length} 件）</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          {historyError && <Typography color="error">{historyError}</Typography>}
+          <ResultComparison history={history} />
+        </AccordionDetails>
+      </Accordion>
+      <QueryResultView result={queryResult} />
       <Dialog
         open={showNoticeDialog}
         onClose={() => { setShowNoticeDialog(false) }} >
